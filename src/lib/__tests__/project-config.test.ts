@@ -226,6 +226,74 @@ describe('project-config', () => {
       expect(loaded.world!.outputBufferType).toBeUndefined();
     });
 
+    it('renderer設定を含む設定ファイルを読み込める', async () => {
+      const config: XriftConfig = {
+        world: {
+          distDir: './dist',
+          title: 'WebGPU World',
+          renderer: 'webgpu',
+        },
+      };
+
+      await fs.writeFile(
+        path.join(testDir, 'xrift.json'),
+        JSON.stringify(config, null, 2)
+      );
+
+      const loaded = await loadProjectConfig(testDir);
+      expect(loaded.world!.renderer).toBe('webgpu');
+    });
+
+    it('rendererが未指定の場合はundefined', async () => {
+      const config: XriftConfig = {
+        world: {
+          distDir: './dist',
+        },
+      };
+
+      await fs.writeFile(
+        path.join(testDir, 'xrift.json'),
+        JSON.stringify(config, null, 2)
+      );
+
+      const loaded = await loadProjectConfig(testDir);
+      expect(loaded.world!.renderer).toBeUndefined();
+    });
+
+    it('itemのsupportedRenderers設定を含む設定ファイルを読み込める', async () => {
+      const config: XriftConfig = {
+        item: {
+          distDir: './dist',
+          title: 'Multi-renderer Item',
+          supportedRenderers: ['webgl', 'webgpu'],
+        },
+      };
+
+      await fs.writeFile(
+        path.join(testDir, 'xrift.json'),
+        JSON.stringify(config, null, 2)
+      );
+
+      const loaded = await loadProjectConfig(testDir);
+      expect(loaded.item!.supportedRenderers).toEqual(['webgl', 'webgpu']);
+    });
+
+    it('itemのsupportedRenderersが未指定の場合はundefined', async () => {
+      const config: XriftConfig = {
+        item: {
+          distDir: './dist',
+        },
+      };
+
+      await fs.writeFile(
+        path.join(testDir, 'xrift.json'),
+        JSON.stringify(config, null, 2)
+      );
+
+      const loaded = await loadProjectConfig(testDir);
+      expect(loaded.item!.supportedRenderers).toBeUndefined();
+    });
+
     it('physics設定が部分的に指定されている場合も読み込める', async () => {
       const config: XriftConfig = {
         world: {
