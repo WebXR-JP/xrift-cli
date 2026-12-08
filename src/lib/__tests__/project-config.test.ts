@@ -226,12 +226,12 @@ describe('project-config', () => {
       expect(loaded.world!.outputBufferType).toBeUndefined();
     });
 
-    it('renderer設定を含む設定ファイルを読み込める', async () => {
+    it('engine設定を含む設定ファイルを読み込める', async () => {
       const config: XriftConfig = {
         world: {
           distDir: './dist',
           title: 'WebGPU World',
-          renderer: 'webgpu',
+          engine: 'v2',
         },
       };
 
@@ -241,10 +241,10 @@ describe('project-config', () => {
       );
 
       const loaded = await loadProjectConfig(testDir);
-      expect(loaded.world!.renderer).toBe('webgpu');
+      expect(loaded.world!.engine).toBe('v2');
     });
 
-    it('rendererが未指定の場合はundefined', async () => {
+    it('engineが未指定の場合はundefined', async () => {
       const config: XriftConfig = {
         world: {
           distDir: './dist',
@@ -257,15 +257,15 @@ describe('project-config', () => {
       );
 
       const loaded = await loadProjectConfig(testDir);
-      expect(loaded.world!.renderer).toBeUndefined();
+      expect(loaded.world!.engine).toBeUndefined();
     });
 
-    it('itemのsupportedRenderers設定を含む設定ファイルを読み込める', async () => {
+    it('itemのsupportedEngines設定を含む設定ファイルを読み込める', async () => {
       const config: XriftConfig = {
         item: {
           distDir: './dist',
-          title: 'Multi-renderer Item',
-          supportedRenderers: ['webgl', 'webgpu'],
+          title: 'Multi-engine Item',
+          supportedEngines: ['v1', 'v2'],
         },
       };
 
@@ -275,10 +275,10 @@ describe('project-config', () => {
       );
 
       const loaded = await loadProjectConfig(testDir);
-      expect(loaded.item!.supportedRenderers).toEqual(['webgl', 'webgpu']);
+      expect(loaded.item!.supportedEngines).toEqual(['v1', 'v2']);
     });
 
-    it('itemのsupportedRenderersが未指定の場合はundefined', async () => {
+    it('itemのsupportedEnginesが未指定の場合はundefined', async () => {
       const config: XriftConfig = {
         item: {
           distDir: './dist',
@@ -291,7 +291,7 @@ describe('project-config', () => {
       );
 
       const loaded = await loadProjectConfig(testDir);
-      expect(loaded.item!.supportedRenderers).toBeUndefined();
+      expect(loaded.item!.supportedEngines).toBeUndefined();
     });
 
     it('physics設定が部分的に指定されている場合も読み込める', async () => {

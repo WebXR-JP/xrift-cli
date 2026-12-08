@@ -23,7 +23,7 @@ import type {
   ItemPermissions,
 } from '@xrift/sdk';
 
-export type RendererType = 'webgl' | 'webgpu';
+export type EngineVersion = 'v1' | 'v2';
 
 export interface XriftConfig {
   world?: {
@@ -37,7 +37,7 @@ export interface XriftConfig {
     camera?: CameraConfig; // カメラ設定
     permissions?: WorldPermissions; // セキュリティ権限宣言
     outputBufferType?: OutputBufferType; // WebGLRenderer の出力バッファタイプ
-    renderer?: RendererType; // ワールドで使用するレンダラー種別（未設定時は webgl）
+    engine?: EngineVersion; // ワールドを動かすエンジンの版（未設定時は v1）
   };
   item?: {
     distDir: string; // ビルド成果物のディレクトリ
@@ -47,7 +47,7 @@ export interface XriftConfig {
     buildCommand?: string; // アップロード前に実行するビルドコマンド
     ignore?: string[]; // アップロード対象から除外するglobパターン
     permissions?: ItemPermissions; // セキュリティ権限宣言
-    supportedRenderers?: RendererType[]; // 対応レンダラー一覧（未設定時は ['webgl']）
+    supportedEngines?: EngineVersion[]; // 対応するエンジンの版（未設定時は ['v1']）
   };
 }
 
