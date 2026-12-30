@@ -23,6 +23,22 @@ jobs:
 
       - run: npm test
 
+      # changeset の書き間違い（パッケージ名の誤りなど）を PR の時点で見つける。
+      # main にマージしてからリリースが落ちるのを防ぐため。
+      #
+      # version は .changeset を読むだけなので、空打ちして生成物は捨てる。
+      # changeset が 0 件だと version は exit 1 になる（リリース PR はこの状態）ので、
+      # 先に数えてスキップする。
+      - name: Validate changesets
+        run: |
+          count=$(find .changeset -maxdepth 1 -name '*.md' ! -name 'README.md' | wc -l)
+          if [ "$count" -eq 0 ]; then
+            echo "changeset なし。検証をスキップする"
+            exit 0
+          fi
+          npm run changeset:version
+          git checkout -- . && git clean -fd
+
       - run: npm run build
 
   lint:

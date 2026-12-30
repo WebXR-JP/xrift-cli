@@ -17,6 +17,9 @@
     "lint": "eslint src --ext .ts",
     "format": "prettier --write \"src/**/*.ts\"",
     "type-check": "tsc --noEmit",
+    "changeset": "changeset",
+    "changeset:version": "changeset version && npm install --package-lock-only",
+    "changeset:publish": "changeset publish",
     "prepublishOnly": "npm run type-check && npm run lint && npm test && npm run build"
   },
   "keywords": [
@@ -30,7 +33,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/WebXR-JP/xrift-cli.git"
+    "url": "git+https://github.com/WebXR-JP/xrift-cli.git"
   },
   "homepage": "https://github.com/WebXR-JP/xrift-cli#readme",
   "bugs": {
@@ -54,6 +57,7 @@
     "prompts": "^2.4.2"
   },
   "devDependencies": {
+    "@changesets/cli": "^3.0.3",
     "@jest/globals": "^30.2.0",
     "@types/cli-progress": "^3.11.6",
     "@types/jest": "^30.0.0",
