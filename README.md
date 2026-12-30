@@ -99,6 +99,8 @@ xrift create world my-world --here --template WebXR-JP/custom-template --skip-in
 - TypeScript 設定
 - 開発用サンプルワールド
 
+テンプレートの `.xrift/`（テンプレート自身のワールドID・アイテムID）は入りません。最初の `xrift upload` で新しく作成されます。
+
 ### 2. ログイン
 
 まず、ブラウザ認証でログインします。
