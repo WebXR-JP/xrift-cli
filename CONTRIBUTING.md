@@ -90,49 +90,25 @@ xrift-cli/
 └── README.md
 ```
 
-## npm パッケージ公開
+## リリース（Changesets）
 
-### 1. ビルドと検証
+`package.json` の `version` は手で上げません。手元での `npm publish` もしません。
+利用者に影響する変更を入れる PR には changeset を足します（`npx changeset`、または `.changeset/<任意の名前>.md` を直接書く）。
 
-```bash
-# 型チェック + ビルド
-npm run prepublishOnly
+```md
+---
+"@xrift/cli": patch
+---
 
-# パッケージ内容を確認
-npm pack --dry-run
+`xrift create` で作ったプロジェクトに、テンプレートのワールド ID が残らないようにする
 ```
 
-### 2. バージョンアップ
+- 種類の目安（0.x の間）: 機能追加・破壊的変更は `minor`、バグ修正などは `patch`
+- 本文は CHANGELOG とリリース PR にそのまま載るので、利用者向けに書く
+- ドキュメントや CI だけの変更には changeset は不要
+- 流れ: PR を main にマージ → `chore: release packages` PR が自動で作られる（更新される）→ それをマージすると、GitHub Actions が型チェック・lint・テスト・ビルドを通してから npm に公開し、タグと GitHub Release を付ける
 
-```bash
-# パッチバージョン（バグフィックス）: 0.1.0 -> 0.1.1
-npm version patch
-
-# マイナーバージョン（機能追加）: 0.1.0 -> 0.2.0
-npm version minor
-
-# メジャーバージョン（破壊的変更）: 0.1.0 -> 1.0.0
-npm version major
-```
-
-### 3. npm にログイン（初回のみ）
-
-```bash
-npm login
-```
-
-### 4. パッケージを公開
-
-```bash
-npm publish
-```
-
-### 5. GitHub にプッシュ
-
-```bash
-git push origin main
-git push --tags
-```
+公開する中身は `npm pack --dry-run` で確かめられます。
 
 ## コーディング規約
 
