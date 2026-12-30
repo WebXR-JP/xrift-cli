@@ -17,7 +17,122 @@ jest.mock('ora', () => {
   return { __esModule: true, default: ora };
 });
 
-import { customizeProject } from '../template.js';
+import { downloadTemplate as gigetDownload } from 'giget';
+import { customizeProject, downloadTemplate } from '../template.js';
+
+const mockGigetDownload = gigetDownload as jest.MockedFunction<typeof gigetDownload>;
+
+describe('template - downloadTemplate', () => {
+  let testDir: string;
+  let destination: string;
+  let extractedDir: string | undefined;
+
+  /**
+   * giget の代わりに、指定した中身のテンプレートを展開先へ書き出す
+   */
+  const mockTemplate = (files: Record<string, string>) => {
+    mockGigetDownload.mockImplementation(async (source, options) => {
+      const dir = options?.dir as string;
+      extractedDir = dir;
+      for (const [name, content] of Object.entries(files)) {
+        const filePath = path.join(dir, name);
+        await fs.mkdir(path.dirname(filePath), { recursive: true });
+        await fs.writeFile(filePath, content);
+      }
+      return { name: 'template', tar: '', source, dir };
+    });
+  };
+
+  const exists = (target: string) =>
+    fs.access(target).then(
+      () => true,
+      () => false
+    );
+
+  beforeEach(async () => {
+    testDir = await fs.mkdtemp(path.join(os.tmpdir(), 'xrift-download-test-'));
+    destination = path.join(testDir, 'my-project');
+    extractedDir = undefined;
+  });
+
+  afterEach(async () => {
+    mockGigetDownload.mockReset();
+    await fs.rm(testDir, { recursive: true, force: true });
+  });
+
+  it.each([
+    ['ワールド', 'world.json'],
+    ['アイテム', 'item.json'],
+  ])('テンプレートの%sの ID（.xrift/%s）を持ち込まない', async (_type, metaFile) => {
+    mockTemplate({
+      'package.json': '{}',
+      [`.xrift/${metaFile}`]: '{"id":"template-id"}',
+    });
+
+    await downloadTemplate('owner/repo', destination);
+
+    expect(await exists(path.join(destination, 'package.json'))).toBe(true);
+    expect(await exists(path.join(destination, '.xrift'))).toBe(false);
+  });
+
+  it('.xrift 以外のファイルは、隠しファイルや下の階層も含めてそのまま入る', async () => {
+    mockTemplate({
+      '.gitignore': 'node_modules',
+      'src/World.tsx': 'export const World = 1',
+      'xrift.json': '{"world":{}}',
+      '.xrift/world.json': '{"id":"template-id"}',
+    });
+
+    await downloadTemplate('owner/repo', destination);
+
+    expect(await fs.readFile(path.join(destination, '.gitignore'), 'utf-8')).toBe('node_modules');
+    expect(await fs.readFile(path.join(destination, 'src/World.tsx'), 'utf-8')).toBe(
+      'export const World = 1'
+    );
+    expect(await fs.readFile(path.join(destination, 'xrift.json'), 'utf-8')).toBe('{"world":{}}');
+  });
+
+  it('既存のフォルダに作るとき、元からある .xrift と無関係のファイルは残り、同名のファイルは上書きされる', async () => {
+    await fs.mkdir(path.join(destination, '.xrift'), { recursive: true });
+    await fs.writeFile(path.join(destination, '.xrift/world.json'), '{"id":"my-id"}');
+    await fs.writeFile(path.join(destination, 'note.txt'), 'mine');
+    await fs.writeFile(path.join(destination, 'package.json'), 'old');
+    mockTemplate({
+      'package.json': 'new',
+      '.xrift/world.json': '{"id":"template-id"}',
+    });
+
+    await downloadTemplate('owner/repo', destination);
+
+    expect(await fs.readFile(path.join(destination, '.xrift/world.json'), 'utf-8')).toBe(
+      '{"id":"my-id"}'
+    );
+    expect(await fs.readFile(path.join(destination, 'note.txt'), 'utf-8')).toBe('mine');
+    expect(await fs.readFile(path.join(destination, 'package.json'), 'utf-8')).toBe('new');
+  });
+
+  it('終わったら一時フォルダを消す', async () => {
+    mockTemplate({ 'package.json': '{}' });
+
+    await downloadTemplate('owner/repo', destination);
+
+    expect(extractedDir).toBeDefined();
+    expect(extractedDir).not.toBe(destination);
+    expect(await exists(path.dirname(extractedDir!))).toBe(false);
+  });
+
+  it('ダウンロードに失敗したらエラーを投げ、展開先にも一時フォルダにも何も残さない', async () => {
+    mockGigetDownload.mockImplementation(async (_source, options) => {
+      extractedDir = options?.dir as string;
+      throw new Error('network error');
+    });
+
+    await expect(downloadTemplate('owner/repo', destination)).rejects.toThrow('network error');
+
+    expect(await exists(destination)).toBe(false);
+    expect(await exists(path.dirname(extractedDir!))).toBe(false);
+  });
+});
 
 describe('template - customizeProject', () => {
   let testDir: string;

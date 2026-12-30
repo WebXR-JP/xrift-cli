@@ -1,9 +1,11 @@
 import { downloadTemplate as gigetDownload } from 'giget';
-import { readFile, writeFile, access } from 'fs/promises';
+import { readFile, writeFile, access, cp, mkdtemp, rm } from 'fs/promises';
 import { constants } from 'fs';
+import { tmpdir } from 'os';
 import { join } from 'path';
 import { spawn } from 'child_process';
 import ora from 'ora';
+import { PROJECT_META_DIR } from './constants.js';
 
 /**
  * ファイルまたはディレクトリが存在するかチェック
@@ -19,22 +21,38 @@ async function pathExists(path: string): Promise<boolean> {
 
 /**
  * GitHubからテンプレートをダウンロードする
+ *
+ * テンプレートの .xrift には、テンプレート自身をアップロードしたときの ID が入っている。
+ * 新しいプロジェクトに残すと upload が「更新」とみなし、テンプレートのワールドを
+ * 上書きしようとするので、持ち込まない。
+ *
+ * 展開先に直接ダウンロードしてから消すと、--here で既存のフォルダに作るときに
+ * 利用者自身の .xrift まで失われる。そのため一時フォルダで除いてからコピーする。
  */
 export async function downloadTemplate(
   template: string,
   destination: string
 ): Promise<void> {
   const spinner = ora('Downloading template...').start();
+  let tempDir: string | undefined;
 
   try {
-    await gigetDownload(`github:${template}`, {
-      dir: destination,
-      force: true, // 既存ディレクトリへの展開を許可
-    });
+    tempDir = await mkdtemp(join(tmpdir(), 'xrift-template-'));
+    // mkdtemp のフォルダは権限が 0700 で、コピー先に引き継がれてしまうため、その下に展開する
+    const templateDir = join(tempDir, 'template');
+
+    await gigetDownload(`github:${template}`, { dir: templateDir });
+    await rm(join(templateDir, PROJECT_META_DIR), { recursive: true, force: true });
+    await cp(templateDir, destination, { recursive: true, verbatimSymlinks: true });
+
     spinner.succeed('Template downloaded');
   } catch (error) {
     spinner.fail('Failed to download template');
     throw error;
+  } finally {
+    if (tempDir) {
+      await rm(tempDir, { recursive: true, force: true });
+    }
   }
 }
 
