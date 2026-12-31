@@ -1,6 +1,7 @@
 import { Command } from 'commander';
 import { uploadWorld } from '../lib/upload.js';
 import { uploadItem } from '../lib/item.js';
+import { uploadAvatar } from '../lib/avatar/upload.js';
 import { detectProjectType } from '../lib/project-config.js';
 
 export const uploadCommand = new Command('upload')
@@ -53,6 +54,22 @@ uploadCommand
   .action(async (options) => {
     try {
       await uploadItem(process.cwd(), options.skipCheck);
+    } catch (error) {
+      if (error instanceof Error) {
+        console.error('Error:', error.message);
+      }
+      process.exit(1);
+    }
+  });
+
+uploadCommand
+  .command('avatar')
+  .description('Upload a new avatar from a VRM file')
+  .argument('<file>', 'VRM file (.vrm, .vrm.glb, or .glb)')
+  .option('--name <name>', 'Avatar name (default: file name without extension)')
+  .action(async (file, options) => {
+    try {
+      await uploadAvatar(file, options.name);
     } catch (error) {
       if (error instanceof Error) {
         console.error('Error:', error.message);

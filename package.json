@@ -14,8 +14,8 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
-    "lint": "eslint src --ext .ts",
-    "format": "prettier --write \"src/**/*.ts\"",
+    "lint": "eslint src avatar-tools --ext .ts",
+    "format": "prettier --write \"src/**/*.ts\" \"avatar-tools/*.mjs\"",
     "type-check": "tsc --noEmit",
     "changeset": "changeset",
     "changeset:version": "changeset version && npm install --package-lock-only",
@@ -41,6 +41,9 @@
   },
   "files": [
     "dist",
+    "avatar-tools/package.json",
+    "avatar-tools/package-lock.json",
+    "avatar-tools/optimize.mjs",
     "README.md",
     "CONTRIBUTING.md",
     "LICENSE"

@@ -1,0 +1,19 @@
+{
+  "name": "xrift-avatar-tools",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@gltf-transform/core": "4.2.1",
+    "@gltf-transform/extensions": "4.2.1",
+    "@pixiv/three-vrm": "3.5.5",
+    "@pixiv/three-vrm-materials-mtoon": "3.5.5",
+    "@webxr-jp/avatar-optimizer": "0.8.2",
+    "three": "0.187.0",
+    "webgpu": "0.6.2"
+  },
+  "overrides": {
+    "@webxr-jp/mtoon-atlas": "0.6.5",
+    "@webxr-jp/texture-compression": "0.2.0",
+    "meshoptimizer": "1.1.1"
+  }
+}
