@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterAll, jest } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach, afterAll, jest } from '@jest/globals';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
@@ -20,15 +20,20 @@ import { CONFIG_DIR } from '../../constants.js';
 import { TOOLS_SOURCE_DIR } from '../tools-source.js';
 import { installAvatarTools, isAvatarToolsInstalled, optimizeAvatar } from '../tools.js';
 
-const TOOLS_DIR = path.join(CONFIG_DIR, 'avatar-tools');
+const TOOLS_ROOT = path.join(CONFIG_DIR, 'avatar-tools');
+const HASH_NAME = /^[0-9a-f]{16}$/;
 const spawnMock = spawn as unknown as jest.Mock<(...args: unknown[]) => unknown>;
 
 /** 次に動かすプロセスの結果を決める */
-function mockProcess(code: number, stderr = '', onRun?: (args: string[]) => Promise<void>): void {
-  spawnMock.mockImplementationOnce((_command, args) => {
+function mockProcess(
+  code: number,
+  stderr = '',
+  onRun?: (args: string[], cwd: string) => Promise<void>
+): void {
+  spawnMock.mockImplementationOnce((_command, args, options) => {
     const child = Object.assign(new EventEmitter(), { stderr: new EventEmitter() });
     setImmediate(async () => {
-      await onRun?.(args as string[]);
+      await onRun?.(args as string[], (options as { cwd: string }).cwd);
       child.stderr.emit('data', stderr);
       child.emit('close', code, null);
     });
@@ -36,13 +41,33 @@ function mockProcess(code: number, stderr = '', onRun?: (args: string[]) => Prom
   });
 }
 
+/** npm ci の代わりに、誰が導入したかを node_modules に残す */
+function mockNpm(owner: string, beforeFinish?: () => Promise<void>): void {
+  mockProcess(0, '', async (_args, cwd) => {
+    await fs.mkdir(path.join(cwd, 'node_modules'));
+    await beforeFinish?.();
+    await fs.writeFile(path.join(cwd, 'node_modules', 'owner'), owner);
+  });
+}
+
+/** 完成したツールが 1 つだけあることを確かめ、その場所を返す */
+async function getOnlyToolsDir(): Promise<string> {
+  const names = await fs.readdir(TOOLS_ROOT);
+  expect(names).toEqual([expect.stringMatching(HASH_NAME)]);
+  return path.join(TOOLS_ROOT, names[0]);
+}
+
 describe('avatar/tools', () => {
   beforeEach(async () => {
     spawnMock.mockReset();
-    await fs.rm(TOOLS_DIR, { recursive: true, force: true });
+    await fs.rm(TOOLS_ROOT, { recursive: true, force: true });
     for (const file of ['package.json', 'package-lock.json', 'optimize.mjs']) {
       await fs.writeFile(path.join(TOOLS_SOURCE_DIR, file), `${file} v1`);
     }
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   afterAll(async () => {
@@ -50,47 +75,132 @@ describe('avatar/tools', () => {
     await fs.rm(TOOLS_SOURCE_DIR, { recursive: true, force: true });
   });
 
-  it('導入が成功すると目印が付き、次からは導入済みになる', async () => {
+  it('一時フォルダーで導入してから完成の場所へ移し、次からは導入済みになる', async () => {
     expect(await isAvatarToolsInstalled()).toBe(false);
 
-    mockProcess(0);
+    mockNpm('a');
     await installAvatarTools();
 
     expect(spawnMock).toHaveBeenCalledWith(
       'npm ci --ignore-scripts --no-audit --no-fund',
       [],
-      expect.objectContaining({ cwd: TOOLS_DIR, shell: true })
+      expect.objectContaining({
+        cwd: expect.stringContaining(path.join(TOOLS_ROOT, 'tmp-')),
+        shell: true,
+      })
     );
-    expect(await fs.readFile(path.join(TOOLS_DIR, 'optimize.mjs'), 'utf-8')).toBe(
-      'optimize.mjs v1'
-    );
+    const toolsDir = await getOnlyToolsDir();
+    expect((await fs.readdir(toolsDir)).sort()).toEqual([
+      'node_modules',
+      'optimize.mjs',
+      'package-lock.json',
+      'package.json',
+    ]);
+    expect(await fs.readFile(path.join(toolsDir, 'optimize.mjs'), 'utf-8')).toBe('optimize.mjs v1');
     expect(await isAvatarToolsInstalled()).toBe(true);
   });
 
   it.each(['package.json', 'package-lock.json', 'optimize.mjs'])(
-    '同梱の %s が変わったら未導入とみなし、古いフォルダーを消して入れ直す',
+    '同梱の %s が変わったら未導入とみなし、入れ直して古いほうを消す',
     async (file) => {
-      mockProcess(0);
+      mockNpm('v1');
       await installAvatarTools();
-      await fs.writeFile(path.join(TOOLS_DIR, 'old-file'), '');
+      const oldDir = await getOnlyToolsDir();
 
       await fs.writeFile(path.join(TOOLS_SOURCE_DIR, file), 'v2');
       expect(await isAvatarToolsInstalled()).toBe(false);
 
-      mockProcess(0);
+      mockNpm('v2');
       await installAvatarTools();
       expect(await isAvatarToolsInstalled()).toBe(true);
-      await expect(fs.access(path.join(TOOLS_DIR, 'old-file'))).rejects.toThrow();
+      expect(await getOnlyToolsDir()).not.toBe(oldDir);
     }
   );
 
-  it('npm が失敗したら、警告を除いた要点を出し、未導入のままにする', async () => {
+  it('同時に導入しても、どちらも成功し、完成したフォルダーが 1 つ残る', async () => {
+    // 両方の npm が動き出すまで、どちらも終わらせない
+    let started = 0;
+    let release = () => {};
+    const bothStarted = new Promise<void>((resolve) => (release = resolve));
+    const waitForBoth = async () => {
+      if (++started === 2) release();
+      await bothStarted;
+    };
+    mockNpm('a', waitForBoth);
+    mockNpm('b', waitForBoth);
+
+    await Promise.all([installAvatarTools(), installAvatarTools()]);
+
+    const toolsDir = await getOnlyToolsDir();
+    expect(await fs.readFile(path.join(toolsDir, 'node_modules', 'owner'), 'utf-8')).toMatch(
+      /^[ab]$/
+    );
+    expect(await isAvatarToolsInstalled()).toBe(true);
+  });
+
+  it('導入中にほかのプロセスが先に置いていたら、自分の分を捨てる', async () => {
+    mockNpm('late', async () => {
+      mockNpm('first');
+      await installAvatarTools();
+    });
+    await installAvatarTools();
+
+    const toolsDir = await getOnlyToolsDir();
+    expect(await fs.readFile(path.join(toolsDir, 'node_modules', 'owner'), 'utf-8')).toBe('first');
+  });
+
+  it('一時的に移せないときは、少し待ってやり直す', async () => {
+    const rename = jest
+      .spyOn(fs, 'rename')
+      .mockRejectedValueOnce(Object.assign(new Error('EPERM'), { code: 'EPERM' }));
+
+    mockNpm('a');
+    await installAvatarTools();
+
+    expect(rename).toHaveBeenCalledTimes(2);
+    await getOnlyToolsDir();
+  });
+
+  it('待っても変わらない理由で移せないときは、すぐに失敗し、何も残さない', async () => {
+    const rename = jest
+      .spyOn(fs, 'rename')
+      .mockRejectedValueOnce(Object.assign(new Error('EROFS: read-only'), { code: 'EROFS' }));
+
+    mockNpm('a');
+    await expect(installAvatarTools()).rejects.toThrow(
+      'Failed to install the avatar optimizer:\nEROFS: read-only'
+    );
+
+    expect(rename).toHaveBeenCalledTimes(1);
+    expect(await fs.readdir(TOOLS_ROOT)).toEqual([]);
+  });
+
+  it('導入できたら古いものを片付け、導入中かもしれない一時フォルダーは残す', async () => {
+    for (const name of ['0123456789abcdef', 'node_modules', 'tmp-old', 'tmp-new']) {
+      await fs.mkdir(path.join(TOOLS_ROOT, name, 'child'), { recursive: true });
+    }
+    await fs.writeFile(path.join(TOOLS_ROOT, 'package.json'), '');
+    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    await fs.utimes(path.join(TOOLS_ROOT, 'tmp-old'), twoHoursAgo, twoHoursAgo);
+
+    mockNpm('a');
+    await installAvatarTools();
+
+    expect((await fs.readdir(TOOLS_ROOT)).sort()).toEqual([
+      expect.stringMatching(HASH_NAME),
+      'tmp-new',
+    ]);
+    expect(await isAvatarToolsInstalled()).toBe(true);
+  });
+
+  it('npm が失敗したら、警告を除いた要点を出し、何も残さない', async () => {
     mockProcess(1, 'npm warn deprecated foo\nnpm error code ENOSPC\nnpm error no space left\n');
 
     await expect(installAvatarTools()).rejects.toThrow(
       'Failed to install the avatar optimizer:\nnpm error code ENOSPC\nnpm error no space left'
     );
     expect(await isAvatarToolsInstalled()).toBe(false);
+    expect(await fs.readdir(TOOLS_ROOT)).toEqual([]);
   });
 
   it('最適化した結果を返し、一時ファイルを消す', async () => {
@@ -105,7 +215,7 @@ describe('avatar/tools', () => {
     expect(Buffer.from(data).toString()).toBe('optimized');
     expect(spawnMock).toHaveBeenCalledWith(
       process.execPath,
-      ['--no-warnings', path.join(TOOLS_DIR, 'optimize.mjs'), '/tmp/a b.vrm', outputPath],
+      ['--no-warnings', expect.stringMatching(/optimize\.mjs$/), '/tmp/a b.vrm', outputPath],
       expect.anything()
     );
     await expect(fs.access(path.dirname(outputPath))).rejects.toThrow();
