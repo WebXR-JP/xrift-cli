@@ -28,4 +28,10 @@ export default [
       'no-console': 'off',
     },
   },
+  {
+    files: ['avatar-tools/*.mjs'],
+    languageOptions: {
+      globals: { console: 'readonly', process: 'readonly' },
+    },
+  },
 ];
